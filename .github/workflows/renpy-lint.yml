@@ -1,5 +1,5 @@
 
-name: Rebuild and lint JKHA with Ren'Py 8.2.1
+name: Audit JKHA Portuguese translation
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  rebuild-and-lint:
+  translation-audit:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -24,15 +24,11 @@ jobs:
           set -euo pipefail
           cat jkha-project.part01 jkha-project.part02 > jkha-project.zip
           sha256sum --check SHA256.txt
-
-      - name: Extract project
-        run: |
-          set -euo pipefail
           unzip -q jkha-project.zip -d extracted
           test -f extracted/project/game/options.rpy
           test -d extracted/project/game/tl/portuguese
 
-      - name: Install Linux dependencies
+      - name: Install Linux libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1 libx11-6 libxext6 libxrender1 libxi6 libxrandr2 libxcursor1 libxinerama1 libasound2
@@ -48,24 +44,39 @@ jobs:
           chmod +x renpy-sdk/renpy.sh
           renpy-sdk/renpy.sh --version
 
-      - name: Run official Ren'Py lint
+      - name: Count missing translations
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          set +e
-          ./renpy-sdk/renpy.sh extracted/project lint renpy-lint-report.txt --error-code --all-problems
-          result=$?
-          cat renpy-lint-report.txt || true
-          exit "$result"
+          set -o pipefail
+          ./renpy-sdk/renpy.sh extracted/project translate portuguese --count 2>&1 | tee translation-missing-count.txt
 
-      - name: Upload project and lint report
+      - name: Generate official skeleton and compare IDs
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          cp -a extracted/project audit/project
+          mkdir -p audit/patch
+          mv audit/project/game/tl/portuguese audit/patch/portuguese
+
+          ./renpy-sdk/renpy.sh audit/project translate portuguese
+
+          python3 extracted/project/documentacao/ferramentas/reconciliar_ids.py \
+            audit/project/game/tl/portuguese \
+            audit/patch/portuguese | tee id-reconciliation.txt
+
+      - name: Upload audit reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jkha-renpy-validation
+          name: jkha-translation-audit
           path: |
-            extracted/project/
-            renpy-lint-report.txt
+            translation-missing-count.txt
+            id-reconciliation.txt
+            audit/project/game/tl/portuguese/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 14
