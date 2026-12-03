@@ -1,0 +1,90 @@
+
+name: Build JKHA PT-BR APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_NDK_HOME: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download project files
+        uses: actions/checkout@v4
+
+      - name: Reassemble project
+        run: |
+          set -euo pipefail
+          cat jkha-project.part01 jkha-project.part02 > jkha-project.zip
+          sha256sum --check SHA256.txt
+          unzip -q jkha-project.zip -d extracted
+          echo "PROJECT_ROOT=extracted/JKHA_PTBR_RenPy_Project" >> "$GITHUB_ENV"
+          test -f extracted/JKHA_PTBR_RenPy_Project/game/options.rpy
+
+      - name: Configure Android package
+        run: |
+          cat > "$PROJECT_ROOT/.android.json" <<'EOF'
+          {
+            "name": "Just Kiss Him Already PT-BR",
+            "icon_name": "JKHA PT-BR",
+            "package": "com.gioarruda.jkha.ptbr",
+            "version": "0.9.4",
+            "numeric_version": 904,
+            "orientation": "sensor",
+            "permissions": ["VIBRATE", "INTERNET"],
+            "store": "none"
+          }
+          EOF
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Create signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/android.keystore" \
+            -storepass android \
+            -alias android \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=JKHA PTBR"
+
+      - name: Install RenPy and Android tools
+        uses: Ayowel/renpy-setup-action@v3
+        with:
+          action: install
+          version: "8.2.1"
+          dlc: rapt
+          android_sdk: true
+          android_properties: |
+            key.alias=android
+            key.store.password=android
+            key.alias.password=android
+            key.store=${{ github.workspace }}/android.keystore
+
+      - name: Build APK
+        uses: Ayowel/renpy-setup-action@v3
+        with:
+          action: android_build
+          game: extracted/JKHA_PTBR_RenPy_Project
+          build_type: apk
+          out_dir: target
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JKHA-PTBR-APK
+          path: target/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
