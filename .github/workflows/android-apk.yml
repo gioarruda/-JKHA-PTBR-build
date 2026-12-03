@@ -51,6 +51,7 @@ jobs:
 
       - name: Create signing key
         run: |
+          set -euo pipefail
           keytool -genkeypair -v \
             -keystore "$GITHUB_WORKSPACE/android.keystore" \
             -storepass android \
@@ -68,24 +69,32 @@ jobs:
           version: "8.2.1"
           dlc: rapt
           android_sdk: true
+          cache_strategy: none
+          android_properties: |
+            key.alias=android
+            key.store.password=android
+            key.alias.password=android
+            key.store=${{ github.workspace }}/android.keystore
 
-      - name: Configure signing properties
+      - name: Verify Android signing configuration
         run: |
           set -euo pipefail
           RAPT="$HOME/.renpy_exec/rapt"
-          cp "$GITHUB_WORKSPACE/android.keystore" "$PROJECT_ROOT/android.keystore"
-          mkdir -p "$RAPT/project"
-          cat > "$RAPT/project/local.properties" <<EOF
-          sdk.dir=$RAPT/Sdk
-          key.store=$PROJECT_ROOT/android.keystore
-          key.store.password=android
-          key.alias=android
-          key.alias.password=android
-          EOF
-          test -f "$PROJECT_ROOT/android.keystore"
+          KEYSTORE="$(sed -n 's/^key.store=//p' "$RAPT/project/local.properties" | head -n 1)"
+          test -f "$GITHUB_WORKSPACE/android.keystore"
           test -f "$RAPT/project/local.properties"
+          test -n "$KEYSTORE"
+          case "$KEYSTORE" in
+            /*) ;;
+            *)
+              echo "ERROR: key.store is not an absolute path: $KEYSTORE"
+              exit 1
+              ;;
+          esac
+          test -f "$KEYSTORE"
           grep -q '^key.alias=android$' "$RAPT/project/local.properties"
-          grep -q '^key.store=' "$RAPT/project/local.properties"
+          echo "Keystore configured at: $KEYSTORE"
+          echo "Android signing configuration verified."
 
       - name: Build APK
         uses: Ayowel/renpy-setup-action@v3
