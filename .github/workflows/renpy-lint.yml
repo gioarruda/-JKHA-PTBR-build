@@ -1,5 +1,5 @@
 
-name: Rebuild JKHA project archive
+name: Rebuild and lint JKHA with Ren'Py 8.2.1
 
 on:
   workflow_dispatch:
@@ -13,38 +13,59 @@ permissions:
   contents: read
 
 jobs:
-  rebuild:
-    runs-on: ubuntu-latest
+  rebuild-and-lint:
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Reassemble split ZIP
-        shell: bash
+      - name: Reassemble and verify project
         run: |
           set -euo pipefail
-          test -s jkha-project.part01
-          test -s jkha-project.part02
           cat jkha-project.part01 jkha-project.part02 > jkha-project.zip
           sha256sum --check SHA256.txt
 
       - name: Extract project
-        shell: bash
         run: |
           set -euo pipefail
           unzip -q jkha-project.zip -d extracted
           test -f extracted/project/game/options.rpy
           test -d extracted/project/game/tl/portuguese
-          echo "Project archive extracted successfully."
-          echo "Ren'Py source files:"
-          find extracted/project/game -maxdepth 2 -type f -name '*.rpy' | sort
-          echo "Portuguese translation files:"
-          find extracted/project/game/tl/portuguese -maxdepth 1 -type f -name '*.rpy' | sort
 
-      - name: Upload reconstructed project
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libx11-6 libxext6 libxrender1 libxi6 libxrandr2 libxcursor1 libxinerama1 libasound2
+
+      - name: Download Ren'Py 8.2.1
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 \
+            https://www.renpy.org/dl/8.2.1/renpy-8.2.1-sdk.tar.bz2 \
+            -o renpy-sdk.tar.bz2
+          mkdir renpy-sdk
+          tar -xjf renpy-sdk.tar.bz2 -C renpy-sdk --strip-components=1
+          chmod +x renpy-sdk/renpy.sh
+          renpy-sdk/renpy.sh --version
+
+      - name: Run official Ren'Py lint
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          set +e
+          ./renpy-sdk/renpy.sh extracted/project lint renpy-lint-report.txt --error-code --all-problems
+          result=$?
+          cat renpy-lint-report.txt || true
+          exit "$result"
+
+      - name: Upload project and lint report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jkha-reconstructed-project
-          path: extracted/project/
-          if-no-files-found: error
+          name: jkha-renpy-validation
+          path: |
+            extracted/project/
+            renpy-lint-report.txt
+          if-no-files-found: warn
           retention-days: 7
