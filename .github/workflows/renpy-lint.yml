@@ -1,26 +1,50 @@
 
-name: RenPy Project Check
+name: Rebuild JKHA project archive
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "project/**"
+      - "jkha-project.part*"
+      - "SHA256.txt"
       - ".github/workflows/renpy-lint.yml"
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  rebuild:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check RenPy project structure
+      - name: Reassemble split ZIP
+        shell: bash
         run: |
-          if [ ! -d "project/game" ]; then
-            echo "::notice::Project not uploaded. Ren'Py validation will be configured after private project storage is ready."
-            exit 0
-          fi
+          set -euo pipefail
+          test -s jkha-project.part01
+          test -s jkha-project.part02
+          cat jkha-project.part01 jkha-project.part02 > jkha-project.zip
+          sha256sum --check SHA256.txt
 
-          echo "Ren'Py project folder found."
-          find project/game -maxdepth 2 -type f | head -100
+      - name: Extract project
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q jkha-project.zip -d extracted
+          test -f extracted/project/game/options.rpy
+          test -d extracted/project/game/tl/portuguese
+          echo "Project archive extracted successfully."
+          echo "Ren'Py source files:"
+          find extracted/project/game -maxdepth 2 -type f -name '*.rpy' | sort
+          echo "Portuguese translation files:"
+          find extracted/project/game/tl/portuguese -maxdepth 1 -type f -name '*.rpy' | sort
+
+      - name: Upload reconstructed project
+        uses: actions/upload-artifact@v4
+        with:
+          name: jkha-reconstructed-project
+          path: extracted/project/
+          if-no-files-found: error
+          retention-days: 7
