@@ -38,7 +38,8 @@ jobs:
             "numeric_version": 904,
             "orientation": "sensor",
             "permissions": ["VIBRATE", "INTERNET"],
-            "store": "none"
+            "store": "none",
+            "update_keystores": false
           }
           EOF
 
@@ -67,21 +68,24 @@ jobs:
           version: "8.2.1"
           dlc: rapt
           android_sdk: true
-          android_properties: |
-            key.alias=android
-            key.store.password=android
-            key.alias.password=android
-            key.store=${{ github.workspace }}/android.keystore
-          android_apk_properties: |
-            key.alias=android
-            key.store.password=android
-            key.alias.password=android
-            key.store=${{ github.workspace }}/android.keystore
 
-      - name: Copy signing key into project
+      - name: Configure signing properties
         run: |
+          set -euo pipefail
+          RAPT="$HOME/.renpy_exec/rapt"
           cp "$GITHUB_WORKSPACE/android.keystore" "$PROJECT_ROOT/android.keystore"
+          mkdir -p "$RAPT/project"
+          cat > "$RAPT/project/local.properties" <<EOF
+          sdk.dir=$RAPT/Sdk
+          key.store=$PROJECT_ROOT/android.keystore
+          key.store.password=android
+          key.alias=android
+          key.alias.password=android
+          EOF
           test -f "$PROJECT_ROOT/android.keystore"
+          test -f "$RAPT/project/local.properties"
+          grep -q '^key.alias=android$' "$RAPT/project/local.properties"
+          grep -q '^key.store=' "$RAPT/project/local.properties"
 
       - name: Build APK
         uses: Ayowel/renpy-setup-action@v3
