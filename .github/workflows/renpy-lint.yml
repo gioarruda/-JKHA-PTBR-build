@@ -25,8 +25,11 @@ jobs:
           cat jkha-project.part01 jkha-project.part02 > jkha-project.zip
           sha256sum --check SHA256.txt
           unzip -q jkha-project.zip -d extracted
-          test -f extracted/project/game/options.rpy
-          test -d extracted/project/game/tl/portuguese
+          ROOT="extracted/JKHA_PTBR_RenPy_Project"
+          test -f "$ROOT/game/options.rpy"
+          test -d "$ROOT/game/tl/portuguese"
+          test -f "$ROOT/documentacao/ferramentas/reconciliar_ids.py"
+          echo "$ROOT" > project-root.txt
 
       - name: Install Linux libraries
         run: |
@@ -49,8 +52,9 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          set -o pipefail
-          ./renpy-sdk/renpy.sh extracted/project translate portuguese --count 2>&1 | tee translation-missing-count.txt
+          set -euo pipefail
+          ROOT="$(cat project-root.txt)"
+          ./renpy-sdk/renpy.sh "$ROOT" translate portuguese --count 2>&1 | tee translation-missing-count.txt
 
       - name: Generate official skeleton and compare IDs
         env:
@@ -58,14 +62,15 @@ jobs:
           SDL_AUDIODRIVER: dummy
         run: |
           set -euo pipefail
+          ROOT="$(cat project-root.txt)"
           mkdir -p audit
-          cp -a extracted/project audit/project
+          cp -a "$ROOT" audit/project
           mkdir -p audit/patch
           mv audit/project/game/tl/portuguese audit/patch/portuguese
 
           ./renpy-sdk/renpy.sh audit/project translate portuguese
 
-          python3 extracted/project/documentacao/ferramentas/reconciliar_ids.py \
+          python3 "$ROOT/documentacao/ferramentas/reconciliar_ids.py" \
             audit/project/game/tl/portuguese \
             audit/patch/portuguese | tee id-reconciliation.txt
 
@@ -78,5 +83,6 @@ jobs:
             translation-missing-count.txt
             id-reconciliation.txt
             audit/project/game/tl/portuguese/
+            audit/patch/portuguese/
           if-no-files-found: warn
           retention-days: 14
