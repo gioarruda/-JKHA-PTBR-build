@@ -72,6 +72,11 @@ jobs:
             key.store.password=android
             key.alias.password=android
             key.store=${{ github.workspace }}/android.keystore
+          android_apk_properties: |
+            key.alias=android
+            key.store.password=android
+            key.alias.password=android
+            key.store=${{ github.workspace }}/android.keystore
 
       - name: Copy signing key into project
         run: |
