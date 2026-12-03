@@ -1,5 +1,5 @@
 
-name: RenPy Lint
+name: RenPy Project Check
 
 on:
   workflow_dispatch:
@@ -12,15 +12,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check project folder
+      - name: Check RenPy project structure
         run: |
-          if [ ! -d "project" ]; then
-            echo "Project folder not found."
-            exit 1
+          if [ ! -d "project/game" ]; then
+            echo "::notice::Project not uploaded. Ren'Py validation will be configured after private project storage is ready."
+            exit 0
           fi
 
-      - name: List project files
-        run: find project -maxdepth 3 -type f | head -100
+          echo "Ren'Py project folder found."
+          find project/game -maxdepth 2 -type f | head -100
